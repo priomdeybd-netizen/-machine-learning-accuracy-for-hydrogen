@@ -1,0 +1,16 @@
+material,ads,site,strain,y,y_rf,pred_oof,residual
+AlRh,H,longbridgeB,0.0,1.111,,-0.533,1.645
+AuTi,H,ontopB,0.0,-0.544,,0.757,-1.302
+Au3Li,H,ontopB,0.0,1.75,,0.544,1.206
+AlIr,H,longbridgeB,0.0,-0.404,,0.802,-1.206
+RhZn,H,ontopA,0.0,-0.534,,0.605,-1.139
+Re2Sm,H,ontopA,0.0,-0.548,,0.537,-1.085
+AlRu,H,longbridgeB,0.0,-0.656,,0.407,-1.064
+Al2Hf,H,ontopB,0.0,-0.364,,0.659,-1.023
+AlRu,H,longbridgeB,-3.0,-0.629,,0.383,-1.011
+AlIr,H,ontopB,0.0,-0.646,,0.358,-1.004
+AlIr,H,ontopB,-3.0,-0.598,,0.359,-0.958
+Pt,H,ontop,-8.0,-0.637,,0.247,-0.884
+Os2Y,H,ontopA,0.0,-0.475,,0.345,-0.821
+Sn3Ca,H,fccAAA,0.0,0.996,,0.184,0.813
+ZnRh,H,ontopA,0.0,0.916,,0.104,0.812

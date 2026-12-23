@@ -1,0 +1,11 @@
+material,strain,xgb_site,xgb,et_site,et,et_all_site,et_all,rf_site,rf
+Ni3Ga,-5,hcpAAA,0.016,fccAAA,0.026,fccAAA,0.015,fccAAB,-0.035
+Ni3Ga,-3,hcpAAA,-0.001,fccAAA,0.014,fccAAA,0.006,fccAAB,-0.053
+Ni3Ga,0,fccAAB,0.008,fccAAA,0.007,fccAAA,-0.0,fccAAB,-0.062
+Fe2Ta,-5,hcpAAA_B,-0.045,hcpAAA_B,-0.013,hcpAAA_B,-0.039,hcpAAA_B,-0.024
+Fe2Ta,0,hcpAAA_B,-0.064,hcpAAA_B,-0.023,hcpAAA_B,-0.049,hcpAAA_B,-0.016
+PrZn,-5,longbridgeA,-0.043,longbridgeA,0.003,longbridgeA,0.005,longbridgeA,-0.011
+PrZn,1,shortbridge,0.045,longbridgeA,-0.01,longbridgeA,-0.009,longbridgeA,0.003
+Y2In,1,hcpAAA_A,-0.001,fccAAB_1,-0.16,fccAAB_1,-0.187,hcpAAA_B,-0.039
+Ti2Sn,-5,hcpAAA_B,0.005,fccAAB_1,-0.104,fccAAB_1,-0.12,hcpAAA_B,-0.033
+Fe2Sc,0,hcpAAA_A,0.017,fccAAB_1,0.05,fccAAB_1,0.075,fccAAB_1,0.056

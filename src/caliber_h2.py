@@ -1,5 +1,5 @@
 # %% [markdown]
-# # CALIBER-H2 FINAL: calibrated, explainable ML on a real open DFT dataset (no API key needed)
+# # CALIBER-H2 (version 1.1.0): calibrated, explainable ML on a real open DFT dataset (no API key needed)
 #
 # **Data:** Martinez-Alonso, Vassilev-Galindo, Comer, Abild-Pedersen, Winther, Llorca, *Datasets of DFT adsorption energies of H and of O and OH on different pure metals and binary intermetallic compounds considering the application of elastic strains, and lists of candidates for screening*, Zenodo, DOI 10.5281/zenodo.10364546 (CC BY 4.0), published in *Catal. Sci. Technol.* 2024, 14, 3784. **Cite it if you use this notebook.**
 #
@@ -570,7 +570,160 @@ for j, fam in enumerate(["H", "OX"]):
 plt.tight_layout(); plt.savefig(f"{CONFIG['out_dir']}/fig4_robustness.png", dpi=600); plt.show()
 
 # %% [markdown]
-# ## 8. Download your results
+# ## 10. Additional checks requested during peer review (extra trees; scikit-learn only)
+# These analyses answer reviewer questions and use extra trees (the model family of the original authors) so that they run without XGBoost:
+# (a) how the validation gap depends on the number of entries per material; (b) conditional coverage of the complete interval procedure and a true CV+ comparison;
+# (c) sensitivity of the data audit to its thresholds, and a scaling-relation check of the OH energies; (d) nested hyperparameter tuning;
+# (e) a third model and empirical-residual probabilities for the candidate screening. Set `QUICK = True` for a fast test run with fewer repeats.
+
+# %%
+from sklearn.ensemble import ExtraTreesRegressor
+from sklearn.model_selection import RandomizedSearchCV
+from sklearn.linear_model import HuberRegressor
+QUICK = False
+ETm = lambda n=200, seed=0: ExtraTreesRegressor(n, n_jobs=-1, random_state=seed)
+OUT = CONFIG["out_dir"]
+def q90(res, a=0.10):
+    k = min(math.ceil((len(res) + 1) * (1 - a)), len(res)); return float(np.sort(res)[k - 1])
+
+# material vectors (composition features) for distance to the training set
+_ALLM = sorted(set().union(*[set(TAB[f][1].material) for f in TAB]))
+_MATF = pd.DataFrame({m: comp_feats(m) for m in _ALLM}).T; _MU, _SD = _MATF.mean(), _MATF.std().replace(0, 1)
+_V = {}
+def _vec(m):
+    if m not in _V: _V[m] = ((pd.Series(comp_feats(m))[_MATF.columns] - _MU) / _SD).values.astype(float)
+    return _V[m]
+def nn_dist(ms, ref, exclude_self=True):
+    refl = sorted(ref); R = np.array([_vec(m) for m in refl]); out = []
+    for m in ms:
+        d = np.linalg.norm(R - _vec(m), axis=1)
+        if exclude_self and m in ref: d = d[[r != m for r in refl]]
+        out.append(d.min() if len(d) else np.inf)
+    return np.array(out)
+
+# ---- (a) entries per material
+rows = []
+for fam, (X, M) in TAB.items():
+    Xf = X.fillna(0); y = M.y.values; g = M.material.values; key = (M.material + "|" + M.ads).values
+    for k in [1, 2, 4, 8, 100]:
+        rr = []
+        for rep in range(1 if QUICK else 3):
+            rg = np.random.default_rng(rep); keep = []
+            for kk in pd.unique(key):
+                idx = np.where(key == kk)[0]; keep += list(rg.choice(idx, min(k, len(idx)), replace=False))
+            keep = np.array(sorted(keep)); Xs, ys, gs = Xf.iloc[keep], y[keep], g[keep]; pr = np.zeros(len(ys)); pg = np.zeros(len(ys))
+            for tr, te in KFold(5, shuffle=True, random_state=rep).split(Xs):
+                m = ETm(150); m.fit(Xs.iloc[tr], ys[tr]); pr[te] = m.predict(Xs.iloc[te])
+            ug = np.array(sorted(set(gs))); perm = np.random.default_rng(rep).permutation(len(ug)); fo = {m_: perm[i] % 5 for i, m_ in enumerate(ug)}; f = np.array([fo[m_] for m_ in gs])
+            for kf in range(5):
+                tr, te = np.where(f != kf)[0], np.where(f == kf)[0]; m = ETm(150); m.fit(Xs.iloc[tr], ys[tr]); pg[te] = m.predict(Xs.iloc[te])
+            rr.append((len(keep) / len(set(gs)), np.abs(ys - pr).mean(), np.abs(ys - pg).mean()))
+        a = np.array(rr); rows.append(dict(family=fam, k_per_material_adsorbate=k, entries_per_material=a[:, 0].mean(), MAE_random=a[:, 1].mean(), MAE_grouped=a[:, 2].mean(), ratio=(a[:, 2] / a[:, 1]).mean()))
+RED = pd.DataFrame(rows); RED.round(3).to_csv(f"{OUT}/redundancy.csv", index=False); print(RED.round(3).to_string(index=False))
+
+# %%
+# ---- (b) conditional coverage of the complete procedure (outer splits of materials) and true CV+
+def cond_cov(fam, n_outer=12, alpha=0.10):
+    X, M = TAB[fam]; Xf = X.fillna(0); y = M.y.values; g = M.material.values; ALL = np.array(sorted(set(g))); recs = []
+    for rep in range(3 if QUICK else n_outer):
+        rs = np.random.default_rng(rep); perm = rs.permutation(len(ALL)); nte = int(round(0.2 * len(ALL)))
+        te_m = set(ALL[perm[:nte]]); pool_m = set(ALL[perm[nte:]])
+        pool = np.where([m in pool_m for m in g])[0]; test = np.where([m in te_m for m in g])[0]; gp = g[pool]
+        ugp = np.array(sorted(pool_m)); pp = np.random.default_rng(100 + rep).permutation(len(ugp)); fo = {m: pp[i] % 5 for i, m in enumerate(ugp)}; fp = np.array([fo[m] for m in gp])
+        oof = np.zeros(len(pool)); dist = np.zeros(len(pool)); fms = []
+        for k in range(5):
+            tr = pool[fp != k]; tei = np.where(fp == k)[0]; m = ETm(150, seed=k); m.fit(Xf.iloc[tr], y[tr]); oof[tei] = m.predict(Xf.iloc[pool[tei]]); fms.append(m)
+            trm = set(g[tr]); dm = {mm: nn_dist([mm], trm, False)[0] for mm in set(gp[tei])}; dist[tei] = [dm[x] for x in gp[tei]]
+        res = np.abs(y[pool] - oof); final = ETm(150, seed=99); final.fit(Xf.iloc[pool], y[pool]); pt = final.predict(Xf.iloc[test]); yt = y[test]
+        dte = nn_dist(g[test], pool_m); near_ref = dte <= np.median(dist)
+        def cover(h):
+            ok = np.abs(yt - pt) <= h; return ok.mean(), ok[near_ref].mean(), ok[~near_ref].mean(), float(np.mean(h))
+        out = {"single": cover(q90(res))}
+        for qq in [0.33, 0.5, 0.67]:
+            th = np.quantile(dist, qq); out[f"split{qq}"] = cover(np.where(dte <= th, q90(res[dist <= th]), q90(res[dist > th])))
+        Pm = np.stack([fm.predict(Xf.iloc[test]) for fm in fms], axis=1); mu_i = Pm[:, fp]
+        lo = np.quantile(mu_i - res[None, :], alpha, axis=1); hi = np.quantile(mu_i + res[None, :], 1 - alpha, axis=1); ok = (yt >= lo) & (yt <= hi)
+        out["cvplus"] = (ok.mean(), ok[near_ref].mean(), ok[~near_ref].mean(), float(np.mean((hi - lo) / 2)))
+        for k_, v in out.items(): recs.append(dict(family=fam, rep=rep, method=k_, cov=v[0], cov_near=v[1], cov_far=v[2], halfwidth=v[3]))
+    return pd.DataFrame(recs)
+CC = pd.concat([cond_cov(f) for f in TAB]); CC.to_csv(f"{OUT}/conditional_coverage_raw.csv", index=False)
+CCS = CC.groupby(["family", "method"])[["cov", "cov_near", "cov_far", "halfwidth"]].agg(["mean", "std"]).round(3); CCS.to_csv(f"{OUT}/conditional_coverage.csv"); print(CCS.to_string())
+
+# %%
+# ---- (c) audit sensitivity, overlap with the main-model flags, scaling-relation check
+rows, FL = [], {}
+for fam, (X, M) in TAB.items():
+    Xf = X.fillna(0); y = M.y.values; g = M.material.values; oof = np.zeros(len(y))
+    for tr, te in GroupKFold(5).split(Xf, y, g):
+        m = ETm(200); m.fit(Xf.iloc[tr], y[tr]); oof[te] = m.predict(Xf.iloc[te])
+    res = y - oof; mae = np.abs(res).mean(); D = M.copy(); D["oof"] = oof; D["res"] = res; FL[fam] = D
+    for a in [0.5, 0.8, 1.0, 1.5]:
+        for mult in [3, 4, 5]:
+            thr = max(a, mult * mae); fl = np.abs(res) > thr
+            rows.append(dict(family=fam, abs_thr=a, mult=mult, threshold_eV=round(thr, 2), n_flagged=int(fl.sum()), Q90_all=round(q90(np.abs(res)), 3), Q90_cleaned=round(q90(np.abs(res[~fl])), 3)))
+AUD = pd.DataFrame(rows); AUD.to_csv(f"{OUT}/audit_sensitivity.csv", index=False); print(AUD.to_string(index=False))
+for fam in TAB:
+    D = FL[fam]; thr = max(0.8, 4 * np.abs(D.res).mean()); et = D[np.abs(D.res) > thr]; mk = lambda df: set(zip(df.material, df.ads, df.site.astype(str), df.strain.round(1), df.y.round(2)))
+    mainfl = pd.read_csv(f"{OUT}/suspect_entries_{fam}.csv"); a_, b_ = mk(mainfl), mk(et)
+    print(f"{fam}: main-model flags {len(a_)}, extra-trees flags {len(b_)}, in both {len(a_ & b_)} ({100 * len(a_ & b_) / max(len(a_), 1):.0f}% of main-model flags)")
+z = FL["OX"][FL["OX"].strain == 0]; o = z[z.ads == "O"].groupby("material").y.min(); oh = z[z.ads == "OH"].groupby("material").y.min()
+P = pd.concat([o.rename("O"), oh.rename("OH")], axis=1).dropna(); hub = HuberRegressor().fit(P[["O"]], P.OH); P["fit"] = hub.predict(P[["O"]]); P["dev"] = P.OH - P.fit
+MAD = float(np.abs(P.dev - P.dev.median()).median()); P["dev_in_MAD"] = P.dev / MAD; P.round(3).to_csv(f"{OUT}/scaling_OH_vs_O.csv")
+print(f"OH = {hub.coef_[0]:.2f} O + {hub.intercept_:.2f} eV (n={len(P)}); MAD of deviations {MAD:.2f} eV"); print(P.reindex(["Ni3Fe", "Zn3Mn", "Fe", "Co3Ti", "Ni3Mn", "Pt"]).round(2).to_string())
+
+# %%
+# ---- (d) nested hyperparameter tuning (extra trees): does tuning change the gap?
+grid = dict(max_features=[0.3, 0.5, 0.8, 1.0], min_samples_leaf=[1, 2, 4], max_depth=[None, 10]); rows = []
+for fam, (X, M) in TAB.items():
+    Xf = X.fillna(0); y = M.y.values; g = M.material.values; r = {}
+    for scheme in ["random", "grouped"]:
+        pu = np.zeros(len(y)); pt_ = np.zeros(len(y))
+        outer = KFold(5, shuffle=True, random_state=0).split(Xf) if scheme == "random" else GroupKFold(5).split(Xf, y, g)
+        for tr, te in outer:
+            m = ETm(150); m.fit(Xf.iloc[tr], y[tr]); pu[te] = m.predict(Xf.iloc[te])
+            inner = KFold(3, shuffle=True, random_state=1) if scheme == "random" else GroupKFold(3)
+            cv = list(inner.split(Xf.iloc[tr], y[tr], g[tr] if scheme == "grouped" else None))
+            rs_ = RandomizedSearchCV(ExtraTreesRegressor(150, n_jobs=-1, random_state=0), grid, n_iter=3 if QUICK else 8, cv=cv, scoring="neg_mean_absolute_error", random_state=0)
+            rs_.fit(Xf.iloc[tr], y[tr]); pt_[te] = rs_.best_estimator_.predict(Xf.iloc[te])
+        r[scheme] = (np.abs(y - pu).mean(), np.abs(y - pt_).mean())
+    rows.append(dict(family=fam, MAE_random_untuned=r["random"][0], MAE_random_tuned=r["random"][1], MAE_grouped_untuned=r["grouped"][0], MAE_grouped_tuned=r["grouped"][1],
+                     ratio_untuned=r["grouped"][0] / r["random"][0], ratio_tuned=r["grouped"][1] / r["random"][1]))
+TUN = pd.DataFrame(rows); TUN.round(3).to_csv(f"{OUT}/tuning.csv", index=False); print(TUN.round(3).to_string(index=False))
+
+# %%
+# ---- (e) third model for the candidate screening, empirical-residual probabilities, three-model consensus
+fk = {}
+for fam in TAB:
+    x_ = pd.read_csv(f"{OUT}/suspect_entries_{fam}.csv"); fk[fam] = set(zip(x_.material, x_.ads, x_.site.astype(str), x_.strain.round(1), x_.y.round(2)))
+X, M = TAB["H"]; Xf = X.fillna(0); y = M.y.values; g = M.material.values
+Xc, Mc0 = build_table(read_split_json(paths["scr_H"]), default_ads="H"); Xc = Xc.reindex(columns=X.columns, fill_value=0).fillna(0)
+for m_ in set(Mc0.material): _vec(m_) if m_ in _ALLM else _V.setdefault(m_, ((pd.Series(comp_feats(m_))[_MATF.columns] - _MU) / _SD).values.astype(float))
+EH = PT["H"]["H"]; W = CONFIG["window_H"]; ET_BEST = {}
+for variant in ["cleaned", "all"]:
+    keys = list(zip(M.material, M.ads, M.site.astype(str), M.strain.round(1), M.y.round(2))); keep = np.array([(variant == "all") or (k not in fk["H"]) for k in keys])
+    Xk, yk, gk = Xf[keep].reset_index(drop=True), y[keep], g[keep]; oof = np.zeros(len(yk)); dist = np.zeros(len(yk))
+    for tr, te in GroupKFold(5).split(Xk, yk, gk):
+        m = ETm(200); m.fit(Xk.iloc[tr], yk[tr]); oof[te] = m.predict(Xk.iloc[te]); trm = set(gk[tr]); dm = {mm: nn_dist([mm], trm, False)[0] for mm in set(gk[te])}; dist[te] = [dm[x] for x in gk[te]]
+    sres = yk - oof; thr = np.median(dist); near = dist <= thr; Qn, Qf = q90(np.abs(sres[near])), q90(np.abs(sres[~near])); final = ETm(300); final.fit(Xk, yk)
+    Mc = Mc0.copy(); Mc["pred"] = final.predict(Xc); trm = set(gk); d_ = np.array([0.0 if m in trm else nn_dist([m], trm, False)[0] for m in Mc.material])
+    Mc["Q"] = np.where(d_ <= thr, Qn, Qf); Mc["dE"] = Mc.pred - EH; Mc["near"] = d_ <= thr
+    best = Mc.loc[Mc.groupby(["material", "strain"]).dE.apply(lambda s: s.abs().idxmin())].copy()
+    lo, hi = np.maximum(best.pred - best.Q, EH - W), np.minimum(best.pred + best.Q, EH + W); best["P_uniform"] = np.clip(hi - lo, 0, None) / (2 * best.Q)
+    best["P_empirical"] = [np.mean(np.abs(p + (sres[near] if nr else sres[~near]) - EH) <= W) for p, nr in zip(best.pred, best.near)]
+    best["precious"] = best.material.apply(lambda m: min(ELEM[e][5] for e in parse_formula(m)) < -1); best["et_in_window"] = best.dE.abs() <= W; ET_BEST[variant] = best
+    print(f"{variant}: half-widths near/far {Qn:.2f}/{Qf:.2f} eV; maximum P(uniform) {best.P_uniform.max():.2f}, maximum P(empirical) {best.P_empirical.max():.2f}; median P(empirical) of in-window rows {best[best.et_in_window].P_empirical.median():.2f}")
+    best.round(3).to_csv(f"{OUT}/screening_extratrees_{variant}.csv", index=False)
+# any-site, same-strain consensus of three models (main model table, extra trees, original random forest)
+xb = pd.read_csv(f"{OUT}/candidates_HER.csv"); xg = xb.assign(ok=xb.dE_vs_Pt.abs() <= W).set_index(["material", "strain"]).ok
+Sr = read_split_json(paths["scr_H"]); Sr["dE"] = Sr["Eads_RF"] - EH; rf = Sr.groupby(["Material", "Strain"]).dE.apply(lambda a: a.abs().min()).le(W); rf.index.names = ["material", "strain"]
+for variant, best in ET_BEST.items():
+    et = best.set_index(["material", "strain"]).et_in_window; T = pd.concat([xg.rename("main_model"), et.rename("extra_trees"), rf.rename("original_RF")], axis=1).dropna()
+    T["precious"] = [min(ELEM[e][5] for e in parse_formula(m)) < -1 for m in T.index.get_level_values(0)]; T.to_csv(f"{OUT}/consensus_three_models_{variant}.csv")
+    np_ = T[~T.precious]; allc = np_[np_.main_model & np_.extra_trees & np_.original_RF].reset_index()
+    print(variant, "materials without precious metals in the window for all three models:", {m: list(s.strain) for m, s in allc.groupby("material")})
+
+# %% [markdown]
+# ## 11. Download your results
 
 # %%
 import shutil

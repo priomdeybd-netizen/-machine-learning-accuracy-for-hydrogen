@@ -1,9 +1,10 @@
-priority,material,strain_percent,site,xgb_E_H_eV,original_RF_E_H_eV,Pt111_E_H_eV,note,what_to_compute
-1 (best supported),Y2In,3.0,hcpAAA_B,-0.496,-0.517,-0.49,both models in window; A2B hcp(0001); strain inside DFT range; contains indium,"DFT E_H at this site, same settings as the dataset (PBE, 1/4 ML, 1/2 H2 reference); repeat at +1 and +5 % strain"
-2,Ti2Sn,-3.0,hcpAAA_B,-0.496,-0.528,-0.49,"both models in window, but compressive strain outside the -2 to +5 % range used for A2B hcp in the original DFT",DFT E_H; first test whether the surface is stable at this strain
-2,Fe2Ta,-5.0,hcpAAA_B,-0.531,-0.511,-0.49,"both models in window, strain outside the original DFT range; both elements are in the pure-metal training data",DFT E_H; first test whether the surface is stable at this strain
-3 (model disagreement),Fe2Sc,0.0,hcpAAA_A,-0.469,-0.299,-0.49,"our model in window, original RF 0.19 eV away",DFT E_H: decides which model is right
-3 (model disagreement),Ni3Ga,0.0,fccAAB,-0.479,-0.548,-0.49,"our model in window, original RF 0.06 eV away; Ga is absent from the pure-metal training data",DFT E_H: decides which model is right
-3 (model disagreement),Ce3Sn,0.0,hcpAAA,-0.788,-0.497,-0.49,"our model 0.30 eV below Pt, original RF at Pt; rare earth (discarded by the original authors for stability)",optional: only to test which model is right for rare-earth compounds
-control (O/OH),Pt3Co,0.0,lowest-energy O and OH sites,,,,closest to Pt(111) for O and OH in our model (0.29 eV); in the original RF any-site list,DFT E_O and E_OH; compare with Pt(111): -1.79 and +1.19 eV
-negative check (O/OH),Ni3Sn,0.0,lowest-energy O and OH sites,,,,closest material without precious metals; our model says 0.98 eV from Pt,DFT E_O and E_OH; confirms the model correctly rejects it
+priority,material,strain_percent,xgb_site,xgb_dE_vs_Pt_eV,et_dE_vs_Pt_eV,rf_dE_vs_Pt_eV,note,what_to_compute
+1 (best supported),Ni3Ga,-5,hcpAAA,0.016,0.026,-0.035,"inside the +-0.05 eV window for all three models; A3B fcc, strain inside the DFT range of the data set; Ga is not among the pure metals","DFT E_H at the XGBoost site, same settings as the data set (PBE, 1/4 ML, 1/2 H2 reference); repeat at -3 % and 0 %"
+1,Ni3Ga,0,fccAAB,0.008,0.007,-0.062,"XGBoost and extra trees within 0.01 eV of Pt, random forest 0.012 eV outside the window",DFT E_H (unstrained)
+2,Fe2Ta,-5,hcpAAA_B,-0.045,-0.013,-0.024,"inside the window for all three models; A2B hcp; strain outside the -2 to +5 % range of the original DFT, so first check surface stability",DFT E_H; first test whether the surface is stable at this strain
+2,Fe2Ta,0,hcpAAA_B,-0.064,-0.023,-0.016,"extra trees and random forest inside the window, XGBoost 0.014 eV outside",DFT E_H (unstrained)
+3 (low priority),PrZn,1,shortbridge,0.045,-0.01,0.003,"inside the window for all three models, but Pr is discarded in the original study (very negative reduction potential)",optional
+negative checks,Y2In,1,hcpAAA_A,-0.001,-0.16,-0.039,inside the window for XGBoost and the random forest but extra trees puts it 0.16 eV below Pt,DFT E_H: decides between the models
+negative checks,Ti2Sn,-5,hcpAAA_B,0.005,-0.104,-0.033,inside the window for XGBoost and the random forest but extra trees puts it 0.10 eV below Pt,DFT E_H: decides between the models
+control (O/OH),Pt3Co,0,,,,,"closest material to Pt(111) for O and OH (0.29 eV, lowest-energy sites); known experimentally active ORR alloy",DFT E_O and E_OH; compare with Pt(111): -1.79 and +1.19 eV
+negative check (O/OH),Ni3Sn,0,,,,,"closest material without precious metals (0.88 eV, lowest-energy sites)",DFT E_O and E_OH; confirms the model rejects it

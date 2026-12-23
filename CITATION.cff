@@ -1,22 +1,15 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using these metadata."
 title: "CALIBER-H2: validation, calibrated uncertainty and data audit for adsorption-energy machine learning"
-version: 1.0.0
-date-released: 2026-12-04
+version: 1.1.0
+date-released: 2026-12-20
 license: MIT
 authors:
   - family-names: Dey
     given-names: Priom
     orcid: "https://orcid.org/0009-0007-5722-8240"
     affiliation: "Department of Chemistry, Shahjalal University of Science and Technology, Sylhet, Bangladesh"
-  - family-names: Talukder
-    given-names: Avro
-    orcid: "https://orcid.org/0009-0007-6996-7673"
-    affiliation: "Department of Chemistry, Shahjalal University of Science and Technology, Sylhet, Bangladesh"
-  - family-names: Roy
-    given-names: Yuvraj
-    affiliation: "Department of Chemistry, Shahjalal University of Science and Technology, Sylhet, Bangladesh"
-repository-code: "https://github.com/<GITHUB-USERNAME>/caliber-h2"
+repository-code: "https://github.com/priomdeybd-netizen/-machine-learning-accuracy-for-hydrogen"
 references:
   - type: article
     title: "Application of machine learning to discover new intermetallic catalysts for the hydrogen evolution and the oxygen reduction reactions"

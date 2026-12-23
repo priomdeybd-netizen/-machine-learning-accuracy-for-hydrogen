@@ -1,11 +1,11 @@
 family,model,MAE_random,MAE_material,MAE_element,ratio_material,ratio_element
-H,Ridge (linear),0.249,0.274,0.285,1.101,1.145
-H,Random forest,0.114,0.189,0.207,1.661,1.819
-H,Extra trees,0.104,0.166,0.196,1.602,1.893
-H,Gradient boosting (sklearn),0.127,0.198,0.212,1.561,1.672
+H,Ridge (linear),0.249,0.281,0.285,1.127,1.145
+H,Random forest,0.114,0.186,0.206,1.636,1.813
+H,Extra trees,0.104,0.178,0.196,1.722,1.893
+H,Gradient boosting (sklearn),0.127,0.199,0.213,1.573,1.678
 H,XGBoost (main model),0.112,0.19,0.203,1.704,1.819
-OX,Ridge (linear),0.569,0.653,0.676,1.147,1.187
-OX,Random forest,0.2,0.414,0.478,2.075,2.392
-OX,Extra trees,0.169,0.376,0.393,2.223,2.329
-OX,Gradient boosting (sklearn),0.214,0.431,0.484,2.019,2.264
+OX,Ridge (linear),0.569,0.854,0.676,1.499,1.187
+OX,Random forest,0.2,0.425,0.478,2.122,2.387
+OX,Extra trees,0.169,0.387,0.393,2.291,2.329
+OX,Gradient boosting (sklearn),0.216,0.435,0.481,2.013,2.226
 OX,XGBoost (main model),0.187,0.4,0.436,2.142,2.334
